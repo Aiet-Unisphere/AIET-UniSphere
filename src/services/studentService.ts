@@ -517,6 +517,125 @@ export const hideWithdrawnServiceRequest = async (requestId: string): Promise<vo
   }
 };
 
+export interface HODServiceRequestItem extends ServiceRequestItem {
+  studentId: string;
+  studentName: string;
+  studentUsn: string;
+  departmentId: string;
+  adminNotes?: string;
+}
+
+export const getDepartmentServiceRequests = async (): Promise<HODServiceRequestItem[]> => {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) throw new Error('Authenticated session required.');
+
+  const { data: profile, error: profileError } = await (supabase as any)
+    .from('profiles')
+    .select('department_id, role, account_status')
+    .eq('id', user.id)
+    .single();
+
+  if (profileError || !profile || profile.account_status !== 'ACTIVE') {
+    throw new Error('An active staff profile is required.');
+  }
+  const role = String(profile.role || '').toUpperCase();
+  if (!['HOD', 'ADMIN'].includes(role)) {
+    throw new Error('Only HOD or Admin users can access department service requests.');
+  }
+  if (role === 'HOD' && !profile.department_id) {
+    throw new Error('No active department assigned to your HOD profile.');
+  }
+
+  let query = (supabase as any)
+    .from('student_service_requests')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (role === 'HOD') {
+    query = query.eq('department_id', profile.department_id);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(`Unable to load department service requests: ${error.message}`);
+
+  const supportedRows = (data || []).filter((row: any) =>
+    isSupportedStudentService(row.request_type || '')
+  );
+
+  const studentIds = Array.from(new Set(supportedRows.map((r: any) => r.student_id).filter(Boolean)));
+  const profileMap = new Map<string, { full_name?: string; usn_or_employee_id?: string }>();
+  if (studentIds.length > 0) {
+    const { data: studentProfiles } = await (supabase as any)
+      .from('profiles')
+      .select('id, full_name, usn_or_employee_id')
+      .in('id', studentIds);
+    for (const sp of studentProfiles || []) {
+      profileMap.set(sp.id, sp);
+    }
+  }
+
+  return supportedRows.map((row: any) => {
+    const base = mapServiceRequest(row);
+    const sp = profileMap.get(row.student_id);
+    return {
+      ...base,
+      studentId: row.student_id,
+      studentName: sp?.full_name || 'Student',
+      studentUsn: sp?.usn_or_employee_id || '—',
+      departmentId: row.department_id,
+      adminNotes: row.admin_notes || undefined,
+      withdrawnAt: row.withdrawn_at || undefined,
+      withdrawalReason: row.withdrawal_reason || undefined,
+      studentHiddenAt: row.student_hidden_at || undefined,
+    };
+  });
+};
+
+export const updateDepartmentServiceRequestStatus = async (
+  requestId: string,
+  newStatus: 'In Review' | 'Resolved' | 'Rejected',
+  adminNotes?: string
+): Promise<void> => {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) throw new Error('Authenticated session required.');
+
+  const { data: profile } = await (supabase as any)
+    .from('profiles')
+    .select('department_id, role, account_status')
+    .eq('id', user.id)
+    .single();
+
+  const role = String(profile?.role || '').toUpperCase();
+  if (!profile || profile.account_status !== 'ACTIVE' || !['HOD', 'ADMIN'].includes(role)) {
+    throw new Error('Unauthorized: Only active HOD or Admin users can update service requests.');
+  }
+
+  const { data: existing, error: fetchErr } = await (supabase as any)
+    .from('student_service_requests')
+    .select('id, department_id, status')
+    .eq('id', requestId)
+    .maybeSingle();
+
+  if (fetchErr || !existing) throw new Error('Service request not found.');
+  if (role === 'HOD' && existing.department_id !== profile.department_id) {
+    throw new Error('Forbidden: You can only manage requests in your own department.');
+  }
+  if (String(existing.status || '').toUpperCase() === 'WITHDRAWN') {
+    throw new Error('Withdrawn applications cannot be processed.');
+  }
+
+  const { error: updateErr } = await (supabase as any)
+    .from('student_service_requests')
+    .update({
+      status: newStatus,
+      admin_notes: adminNotes?.trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', requestId);
+
+  if (updateErr) throw new Error(`Unable to update service request: ${updateErr.message}`);
+};
+
 export const getServiceRequestById = async (id: string): Promise<ServiceRequestItem | null> => {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError) throw new Error(`Unable to verify session: ${authError.message}`);

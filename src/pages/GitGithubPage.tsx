@@ -46,7 +46,7 @@ import {
   syncRepository,
   clearWorkspaceChanges,
   getRateLimitDiagnostics,
-  generateGitHubOAuthState,
+  initiateGitHubOAuth,
   getGitHubRedirectUri,
   getGitHubClientId,
   type RateLimitDiagnostics
@@ -84,21 +84,15 @@ export const GitGithubPage: React.FC = () => {
       setConnection(conn);
 
       if (!conn) {
-        setRepo({
-          id: 'not-connected',
-          name: 'No Repository Selected',
-          owner: 'N/A',
-          visibility: 'Public',
-          defaultBranch: 'main',
-          currentBranch: 'main',
-          lastCommit: 'Not Connected',
-          status: 'Not Connected',
-          githubConnected: false,
-          githubUsername: '',
-          starsCount: 0,
-          forksCount: 0,
-          cloneUrl: ''
-        });
+        setRepo(null);
+        setBranches([]);
+        setCommits([]);
+        setChanges({ modified: [], added: [], deleted: [] });
+        return;
+      }
+
+      if (conn.connectionStatus === 'EXPIRED') {
+        setRepo(null);
         setBranches([]);
         setCommits([]);
         setChanges({ modified: [], added: [], deleted: [] });
@@ -163,16 +157,17 @@ export const GitGithubPage: React.FC = () => {
     fetchGitData();
   }, [fetchGitData]);
 
-  // Connect GitHub Handler with CSRF State Protection
+  // Connect GitHub Handler with Backend-Managed One-Time CSRF State
   const handleConnectGitHub = async () => {
-    const clientId = getGitHubClientId();
-    if (clientId) {
-      const state = generateGitHubOAuthState();
+    try {
+      setError(null);
+      const clientId = getGitHubClientId();
       const redirectUri = getGitHubRedirectUri();
-      const authUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=read:user%20repo&state=${encodeURIComponent(state)}`;
+      const { state, clientId: resolvedClientId, redirectUri: resolvedRedirectUri } = await initiateGitHubOAuth(redirectUri, clientId || undefined);
+      const authUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(resolvedClientId)}&redirect_uri=${encodeURIComponent(resolvedRedirectUri)}&scope=read:user%20repo&state=${encodeURIComponent(state)}`;
       window.location.href = authUrl;
-    } else {
-      setError('GitHub OAuth is not configured. Set VITE_GITHUB_CLIENT_ID or VITE_GITHUB_DEV_CLIENT_ID in your environment and deploy the github-oauth Edge Function.');
+    } catch (e: any) {
+      setError(e?.message || 'Unable to initiate GitHub authorization. Please try again.');
     }
   };
 
@@ -360,17 +355,75 @@ export const GitGithubPage: React.FC = () => {
         </div>
       )}
 
-      {/* Repository Main Info Card */}
-      {repo && (
-        <RepositoryCard 
-          repository={repo}
-          onToggleConnect={connection ? handleDisconnect : handleConnectGitHub}
-          onChangeRepository={handleOpenRepoSelector}
-        />
+      {/* State 1: Not Connected */}
+      {!connection && (
+        <div className="card" style={{ padding: '2.5rem 2rem', textAlign: 'center', maxWidth: '640px', margin: '1.5rem auto' }}>
+          <div style={{ display: 'inline-flex', padding: '0.9rem', borderRadius: '9999px', backgroundColor: '#F3F4F6', marginBottom: '1rem' }}>
+            <FolderGit2 size={32} color="#1F2937" />
+          </div>
+          <h2 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '0.75rem' }}>
+            Git &amp; GitHub Integration
+          </h2>
+          <p style={{ color: '#4B5563', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '0.75rem' }}>
+            Connect your personal GitHub account to access your repositories, branches, commit history and development activity.
+          </p>
+          <p style={{ color: '#6B7280', fontSize: '0.82rem', marginBottom: '1.5rem' }}>
+            You will be redirected to GitHub to authorize access to your personal account.
+          </p>
+          <button
+            className="btn btn-primary"
+            style={{ width: 'auto', padding: '0.65rem 1.5rem', fontSize: '0.95rem' }}
+            onClick={handleConnectGitHub}
+          >
+            Connect GitHub
+          </button>
+        </div>
       )}
 
-      {/* Tabs */}
-      <div className="tab-filters-container" style={{ margin: '1.5rem 0' }}>
+      {/* State 3: Expired or Revoked Connection */}
+      {connection && connection.connectionStatus === 'EXPIRED' && (
+        <div className="card" style={{ padding: '2rem', border: '1px solid #FCA5A5', backgroundColor: '#FEF2F2', maxWidth: '640px', margin: '1.5rem auto', textAlign: 'center' }}>
+          <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '9999px', backgroundColor: '#FEE2E2', marginBottom: '0.75rem' }}>
+            <AlertTriangle size={28} color="#DC2626" />
+          </div>
+          <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#991B1B', marginBottom: '0.5rem' }}>
+            GitHub Connection Expired
+          </h3>
+          <p style={{ color: '#7F1D1D', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
+            Your GitHub connection has expired or been revoked. Reconnect your account to continue.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-primary"
+              style={{ width: 'auto', padding: '0.6rem 1.4rem' }}
+              onClick={handleConnectGitHub}
+            >
+              Reconnect GitHub
+            </button>
+            <button
+              className="btn btn-secondary"
+              style={{ width: 'auto', padding: '0.6rem 1.2rem' }}
+              onClick={handleDisconnect}
+            >
+              Disconnect
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* State 2: Connected — Repository Main Info Card & Tabs */}
+      {connection && connection.connectionStatus !== 'EXPIRED' && (
+        <>
+          {repo && (
+            <RepositoryCard 
+              repository={repo}
+              onToggleConnect={handleDisconnect}
+              onChangeRepository={handleOpenRepoSelector}
+            />
+          )}
+
+          {/* Tabs */}
+          <div className="tab-filters-container" style={{ margin: '1.5rem 0' }}>
         <button
           className={`tab-filter-btn ${activeTab === 'overview' ? 'active' : ''}`}
           onClick={() => setActiveTab('overview')}
@@ -539,6 +592,8 @@ export const GitGithubPage: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+        </>
       )}
 
     </AppShell>

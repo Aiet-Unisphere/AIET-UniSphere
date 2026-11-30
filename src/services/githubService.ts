@@ -151,13 +151,25 @@ export const getGitHubConnection = async (): Promise<GitHubConnection | null> =>
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError) throw new Error(`Unable to verify session: ${authError.message}`);
   if (!user) return null;
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('github_connections')
-    .select('id, github_user_id, github_username, avatar_url, scope, created_at, updated_at')
+    .select('id, github_user_id, github_username, avatar_url, scope, connection_status, last_synced_at, disconnected_at, created_at, updated_at')
     .eq('user_id', user.id)
     .maybeSingle();
+
+  // Graceful fallback if migration 00048 has not been applied yet on the target DB
+  if (error && (error.code === '42703' || error.message?.includes('does not exist'))) {
+    const fallback = await (supabase as any)
+      .from('github_connections')
+      .select('id, github_user_id, github_username, avatar_url, scope, created_at, updated_at')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) throw new Error(`Unable to load GitHub connection: ${error.message}`);
-  if (!data) return null;
+  if (!data || data.connection_status === 'DISCONNECTED') return null;
   return {
     id: data.id,
     userId: user.id,
@@ -165,8 +177,50 @@ export const getGitHubConnection = async (): Promise<GitHubConnection | null> =>
     githubUsername: data.github_username,
     avatarUrl: data.avatar_url,
     scope: data.scope,
+    connectionStatus: data.connection_status || 'CONNECTED',
+    lastSyncedAt: data.last_synced_at,
+    disconnectedAt: data.disconnected_at,
     createdAt: data.created_at,
     updatedAt: data.updated_at,
+  };
+};
+
+// 1.5 INITIATE OAUTH FLOW WITH BACKEND-MANAGED ONE-TIME STATE
+export const initiateGitHubOAuth = async (
+  redirectUri?: string,
+  clientId?: string
+): Promise<{ state: string; clientId: string; redirectUri: string }> => {
+  const effectiveRedirectUri = redirectUri || getGitHubRedirectUri();
+  const effectiveClientId = clientId || getGitHubClientId();
+
+  const { data, error } = await supabase.functions.invoke('github-oauth', {
+    body: {
+      action: 'initiate',
+      redirect_uri: effectiveRedirectUri,
+      client_id: effectiveClientId,
+    },
+  });
+
+  if (error) {
+    const errorMsg = await parseEdgeFunctionError(error, 'github-oauth');
+    throw new Error(errorMsg);
+  }
+  if (!data?.state || !data?.clientId) {
+    throw new Error(data?.error || 'Failed to initiate GitHub authorization.');
+  }
+
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('github_oauth_state', data.state);
+    }
+  } catch {
+    // Ignore sessionStorage restrictions
+  }
+
+  return {
+    state: data.state,
+    clientId: data.clientId,
+    redirectUri: data.redirectUri || effectiveRedirectUri,
   };
 };
 
@@ -174,14 +228,17 @@ export const getGitHubConnection = async (): Promise<GitHubConnection | null> =>
 export const connectGitHubOAuth = async (
   code: string, 
   redirectUri?: string,
-  clientId?: string
+  clientId?: string,
+  state?: string
 ): Promise<GitHubConnection> => {
   const effectiveRedirectUri = redirectUri || getGitHubRedirectUri();
   const effectiveClientId = clientId || getGitHubClientId();
 
   const { data, error } = await supabase.functions.invoke('github-oauth', { 
     body: { 
+      action: 'callback',
       code, 
+      state,
       redirect_uri: effectiveRedirectUri,
       client_id: effectiveClientId
     } 
@@ -203,8 +260,16 @@ export const connectGitHubOAuth = async (
 export const disconnectGitHub = async (): Promise<void> => {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error('Authenticated session required to disconnect GitHub.');
-  const { error } = await (supabase as any).from('github_connections').delete().eq('user_id', user.id);
-  if (error) throw new Error(`Failed to disconnect GitHub: ${error.message}`);
+  const { data, error } = await supabase.functions.invoke('github-oauth', {
+    body: { action: 'disconnect' },
+  });
+  if (error) {
+    const errorMsg = await parseEdgeFunctionError(error, 'github-oauth');
+    throw new Error(`Failed to disconnect GitHub: ${errorMsg}`);
+  }
+  if (data && data.success === false) {
+    throw new Error(data.error || 'Failed to disconnect GitHub.');
+  }
 };
 
 // 5. FETCH USER ACCESSIBLE REPOSITORIES FROM GITHUB API (TEST 2)

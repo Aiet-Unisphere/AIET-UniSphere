@@ -88,6 +88,7 @@ const HODAnalyticsPage = React.lazy(() => import('./hod/pages/HODAnalyticsPage')
 const HODAIAssistantPage = React.lazy(() => import('./hod/pages/HODAIAssistantPage').then(m => ({ default: m.HODAIAssistantPage })));
 const HODNotificationsPage = React.lazy(() => import('./hod/pages/HODNotificationsPage').then(m => ({ default: m.HODNotificationsPage })));
 const HODProfilePage = React.lazy(() => import('./hod/pages/HODProfilePage').then(m => ({ default: m.HODProfilePage })));
+const HODServiceRequestsPage = React.lazy(() => import('./hod/pages/HODServiceRequestsPage').then(m => ({ default: m.HODServiceRequestsPage })));
 
 // Phase 9 Admin Portal Pages
 const AdminDashboard = React.lazy(() => import('./admin/pages/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
@@ -184,6 +185,7 @@ const App: React.FC = () => {
 
             {/* Phase 8 HOD Portal Batch 2 Routes */}
             <Route path="/hod/leave" element={<RoleGuard allowedRoles={['HOD', 'ADMIN']}><HODLeaveList /></RoleGuard>} />
+            <Route path="/hod/service-requests" element={<RoleGuard allowedRoles={['HOD', 'ADMIN']}><HODServiceRequestsPage /></RoleGuard>} />
             <Route path="/hod/leave/:id" element={<RoleGuard allowedRoles={['HOD', 'ADMIN']}><HODLeaveDetail /></RoleGuard>} />
             <Route path="/hod/assessments" element={<RoleGuard allowedRoles={['HOD', 'ADMIN']}><HODAssessmentList /></RoleGuard>} />
             <Route path="/hod/assessments/:id" element={<RoleGuard allowedRoles={['HOD', 'ADMIN']}><HODAssessmentDetail /></RoleGuard>} />

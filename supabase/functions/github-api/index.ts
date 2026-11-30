@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { decryptGitHubToken } from "../_shared/githubCrypto.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -50,10 +51,22 @@ serve(async (req) => {
 
     const { data: connection, error: connectionError } = await admin
       .from("github_connections")
-      .select("access_token")
+      .select("id, access_token, connection_status")
       .eq("user_id", user.id)
       .maybeSingle();
-    if (connectionError || !connection?.access_token) return json({ error: "GitHub account is not connected." }, 404);
+
+    if (connectionError || !connection) {
+      return json({ error: "GitHub account is not connected." }, 404);
+    }
+
+    if (connection.connection_status !== "CONNECTED" || !connection.access_token) {
+      return json({
+        status: 401,
+        body: { message: "GitHub connection has expired or been disconnected. Please reconnect." },
+      }, 200);
+    }
+
+    const accessToken = await decryptGitHubToken(connection.access_token);
 
     const body = request.body;
     if (body !== undefined && JSON.stringify(body).length > 1_000_000) {
@@ -63,7 +76,7 @@ serve(async (req) => {
     const githubResponse = await fetch(`https://api.github.com${path}`, {
       method,
       headers: {
-        "Authorization": `Bearer ${connection.access_token}`,
+        "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "AIET-UniSphere-App",
@@ -72,6 +85,18 @@ serve(async (req) => {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(20000),
     });
+
+    if (githubResponse.status === 401) {
+      await admin
+        .from("github_connections")
+        .update({ connection_status: "EXPIRED", updated_at: new Date().toISOString() })
+        .eq("id", connection.id);
+    } else if (githubResponse.ok) {
+      await admin
+        .from("github_connections")
+        .update({ last_synced_at: new Date().toISOString() })
+        .eq("id", connection.id);
+    }
 
     const responseBody = await githubResponse.json().catch(() => ({}));
     return json({ status: githubResponse.status, body: responseBody }, 200);

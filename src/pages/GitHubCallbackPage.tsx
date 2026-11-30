@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { LoadingState } from '../components/LoadingState';
@@ -14,8 +14,12 @@ export const GitHubCallbackPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  const hasProcessedRef = useRef(false);
 
   useEffect(() => {
+    if (hasProcessedRef.current) return;
+    hasProcessedRef.current = true;
+
     const processCallback = async () => {
       const code = searchParams.get('code');
       const incomingState = searchParams.get('state');
@@ -47,7 +51,7 @@ export const GitHubCallbackPage: React.FC = () => {
       try {
         const redirectUri = getGitHubRedirectUri();
         const clientId = getGitHubClientId();
-        await connectGitHubOAuth(code, redirectUri, clientId);
+        await connectGitHubOAuth(code, redirectUri, clientId, incomingState || undefined);
         navigate('/student/github', { replace: true });
       } catch (e: any) {
         setError(e.message || 'Failed to complete GitHub authorization.');

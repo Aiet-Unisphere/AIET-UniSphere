@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
+  ClipboardList,
   LayoutDashboard, 
   BookOpen, 
   CalendarCheck, 
@@ -158,6 +159,7 @@ export const HODAppShell: React.FC<HODAppShellProps> = ({ children }) => {
 
   const navAcademicGovernance = [
     { label: 'Leave & Approvals', path: '/hod/leave', icon: <FileCheck size={18} /> },
+    { label: 'Service Requests', path: '/hod/service-requests', icon: <ClipboardList size={18} /> },
     { label: 'Assessments', path: '/hod/assessments', icon: <Award size={18} /> },
     { label: 'Results', path: '/hod/results', icon: <Award size={18} /> },
     { label: 'Timetable', path: '/hod/timetable', icon: <Clock size={18} /> },

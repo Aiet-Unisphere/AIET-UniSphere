@@ -5,6 +5,9 @@ export interface GitHubConnection {
   githubUsername: string;
   avatarUrl?: string;
   scope?: string;
+  connectionStatus?: 'CONNECTED' | 'DISCONNECTED' | 'EXPIRED';
+  lastSyncedAt?: string;
+  disconnectedAt?: string;
   createdAt?: string;
   updatedAt?: string;
 }
