@@ -23,12 +23,15 @@ export interface ServiceRequestItem {
   description: string;
   submittedDate: string;
   lastUpdatedDate: string;
-  status: 'Pending' | 'In Review' | 'Rejected' | 'Resolved';
+  status: 'Pending' | 'In Review' | 'Rejected' | 'Resolved' | 'Withdrawn';
   timeline: ServiceTimelineStep[];
   attachmentName?: string;
   attachmentPath?: string;
   attachmentSize?: number;
   remarks?: string;
+  withdrawnAt?: string;
+  withdrawalReason?: string;
+  studentHiddenAt?: string;
 }
 
 export interface CreateServiceRequestPayload {

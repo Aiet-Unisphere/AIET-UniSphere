@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   isNonEmptyString,
+  isPastDate,
+  isPastDateTime,
   isValidPositiveNumber,
+  parseLocalDate,
 } from '../../shared/utils/validation';
 import { X, Plus, Calendar, FileText, Upload, AlertCircle, Paperclip, Trash2, CheckCircle2, Shield } from 'lucide-react';
 import { createAssignment } from '../../services/assignmentService';
@@ -101,13 +104,15 @@ export const CreateAssignmentModal: React.FC<CreateAssignmentModalProps> = ({
     }
 
     if (!deadline) {
-      errs.deadline = 'Due date and time are required.';
+      errs.deadline = 'Please select a valid due date.';
     } else {
-      const d = new Date(deadline);
-      if (isNaN(d.getTime())) {
-        errs.deadline = 'Please provide a valid date and time.';
-      } else if (d.getTime() <= Date.now()) {
+      const [datePart, timePart] = deadline.split('T');
+      if (!datePart || !parseLocalDate(datePart) || isNaN(new Date(deadline).getTime())) {
+        errs.deadline = 'Please select a valid due date.';
+      } else if (isPastDate(datePart)) {
         errs.deadline = 'Due date cannot be in the past. Please select a future date.';
+      } else if (isPastDateTime(datePart, timePart)) {
+        errs.deadline = 'Due time must be in the future.';
       }
     }
 

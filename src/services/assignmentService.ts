@@ -1,7 +1,10 @@
 import { supabase } from '../lib/supabase';
 import {
   isNonEmptyString,
+  isPastDate,
+  isPastDateTime,
   isValidPositiveNumber,
+  parseLocalDate,
 } from '../shared/utils/validation';
 import type { Assignment } from '../data/assignments';
 export type { Assignment };
@@ -426,9 +429,17 @@ export const createAssignment = async (payload: CreateAssignmentPayload): Promis
   }
   const dueDateObj = new Date(payload.deadline);
   if (!payload.deadline || isNaN(dueDateObj.getTime())) {
-    throw new Error('Please provide a valid due date and time.');
+    throw new Error('Please select a valid due date.');
   }
-  if (dueDateObj.getTime() <= Date.now()) {
+  const [datePart, timePart] = payload.deadline.split('T');
+  if (datePart && parseLocalDate(datePart)) {
+    if (isPastDate(datePart)) {
+      throw new Error('Due date cannot be in the past. Please select a future date.');
+    }
+    if (isPastDateTime(datePart, timePart)) {
+      throw new Error('Due time must be in the future.');
+    }
+  } else if (dueDateObj.getTime() <= Date.now()) {
     throw new Error('Due date cannot be in the past. Please select a future date.');
   }
 

@@ -389,6 +389,18 @@ export const getStudentsByCourse = async (courseId: string): Promise<ExtendedStu
   return deduplicatedProfiles.map((profile: any) => mapProfileToStudent(profile, studentProfileById.get(profile.id)));
 };
 
+export const SUPPORTED_STUDENT_SERVICES = [
+  'Grade Card Copy',
+  'Transcript Request',
+  'NOC Letter',
+  'Lab Access Request',
+] as const;
+
+export const isSupportedStudentService = (name: string): boolean => {
+  const normalized = (name || '').trim().toLowerCase();
+  return SUPPORTED_STUDENT_SERVICES.some((s) => s.toLowerCase() === normalized);
+};
+
 export const getAvailableServices = async (): Promise<ServiceTypeItem[]> => {
   const { data, error } = await (supabase as any)
     .from('service_catalog')
@@ -397,7 +409,9 @@ export const getAvailableServices = async (): Promise<ServiceTypeItem[]> => {
     .order('category', { ascending: true })
     .order('name', { ascending: true });
   if (error) throw new Error(`Unable to load student services: ${error.message}`);
-  return (data || []).map((service: any) => ({
+  return (data || [])
+    .filter((service: any) => isSupportedStudentService(service.name))
+    .map((service: any) => ({
     id: String(service.id),
     title: service.name,
     description: service.description || '',
@@ -416,9 +430,91 @@ export const getServiceRequests = async (): Promise<ServiceRequestItem[]> => {
     .from('student_service_requests')
     .select('*')
     .eq('student_id', user.id)
+    .is('student_hidden_at', null)
     .order('created_at', { ascending: false });
   if (error) throw new Error(`Unable to load service requests: ${error.message}`);
   return (data || []).map(mapServiceRequest);
+};
+
+export const withdrawServiceRequest = async (
+  requestId: string,
+  reason?: string
+): Promise<ServiceRequestItem> => {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) throw new Error('Authenticated student session required.');
+
+  const { data: existing, error: fetchErr } = await (supabase as any)
+    .from('student_service_requests')
+    .select('*')
+    .eq('id', requestId)
+    .eq('student_id', user.id)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    throw new Error('Service request not found or you do not have permission to withdraw it.');
+  }
+
+  const currentStatus = String(existing.status || '').toUpperCase();
+  if (currentStatus === 'WITHDRAWN') {
+    throw new Error('This application has already been withdrawn.');
+  }
+  if (!['PENDING', 'IN_REVIEW', 'IN REVIEW'].includes(currentStatus)) {
+    throw new Error('Only Pending or In Review applications can be withdrawn.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: updated, error: updateErr } = await (supabase as any)
+    .from('student_service_requests')
+    .update({
+      status: 'WITHDRAWN',
+      withdrawn_at: nowIso,
+      withdrawal_reason: reason?.trim() || null,
+      updated_at: nowIso,
+    })
+    .eq('id', requestId)
+    .eq('student_id', user.id)
+    .select('*')
+    .single();
+
+  if (updateErr || !updated) {
+    throw new Error(`Unable to withdraw application: ${updateErr?.message || 'Unknown error'}`);
+  }
+
+  return mapServiceRequest(updated);
+};
+
+export const hideWithdrawnServiceRequest = async (requestId: string): Promise<void> => {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) throw new Error('Authenticated student session required.');
+
+  const { data: existing, error: fetchErr } = await (supabase as any)
+    .from('student_service_requests')
+    .select('id, status, student_id')
+    .eq('id', requestId)
+    .eq('student_id', user.id)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    throw new Error('Service request not found or you do not have permission to remove it.');
+  }
+
+  if (String(existing.status || '').toUpperCase() !== 'WITHDRAWN') {
+    throw new Error('Only withdrawn applications can be removed from your list.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const { error: updateErr } = await (supabase as any)
+    .from('student_service_requests')
+    .update({
+      student_hidden_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', requestId)
+    .eq('student_id', user.id);
+
+  if (updateErr) {
+    throw new Error(`Unable to remove application: ${updateErr.message}`);
+  }
 };
 
 export const getServiceRequestById = async (id: string): Promise<ServiceRequestItem | null> => {
@@ -453,8 +549,13 @@ export const createServiceRequest = async (payload: CreateServiceRequestPayload)
     .select('id, name, requires_attachment')
     .eq('id', payload.serviceTypeId)
     .eq('is_active', true)
-    .maybeSingle();
-  if (serviceError || !service) throw new Error('This service is no longer available. Refresh and select an active service.');
+    .single();
+  if (serviceError || !service) {
+    throw new Error('Selected service type is unavailable.');
+  }
+  if (!isSupportedStudentService(service.name)) {
+    throw new Error('This service type is not supported through department Student Support Services.');
+  }
   if (service.requires_attachment && !payload.file) throw new Error('This service requires a supporting attachment.');
   if (!payload.subject.trim() || !payload.description.trim()) throw new Error('Subject and description are required.');
 

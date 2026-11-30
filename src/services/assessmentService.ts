@@ -664,10 +664,10 @@ export const createAssessment = async (payload: CreateAssessmentPayload): Promis
     throw new Error('Please provide valid start and deadline dates.');
   }
   if (endDt.getTime() <= startDt.getTime()) {
-    throw new Error('Deadline must be after the Available From time.');
+    throw new Error('End date and time must be after the start date and time.');
   }
   if (endDt.getTime() <= Date.now()) {
-    throw new Error('Deadline cannot be in the past. Please select a future date and time.');
+    throw new Error('Assessment deadline cannot be in the past.');
   }
 
   const { data: { user }, error: authError } = await supabase.auth.getUser();

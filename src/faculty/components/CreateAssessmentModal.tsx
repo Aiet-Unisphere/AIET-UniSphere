@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
+  isPastDate,
   isPastDateTime,
+  isValidDateTimeRange,
   isValidPositiveNumber,
+  parseLocalDate,
 } from '../../shared/utils/validation';
 import { X, Plus, Trash2, Clock, BookOpen, HelpCircle } from 'lucide-react';
 import { createAssessment, type CreateAssessmentQuestion } from '../../services/assessmentService';
@@ -92,16 +95,23 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
     const startDateTime = new Date(`${availableFromDate}T${availableFromTime}`);
     const endDateTime = new Date(`${deadlineDate}T${deadlineTime}`);
 
-    if (isNaN(startDateTime.getTime())) {
+    if (isNaN(startDateTime.getTime()) || !parseLocalDate(availableFromDate)) {
       errs.availableFrom = "Invalid Available From date or time.";
+    } else if (isPastDate(availableFromDate)) {
+      errs.availableFrom = "Assessment date cannot be in the past.";
+    } else if (isPastDateTime(availableFromDate, availableFromTime)) {
+      errs.availableFrom = "Assessment start time must be in the future.";
     }
-    if (isNaN(endDateTime.getTime())) {
+
+    if (isNaN(endDateTime.getTime()) || !parseLocalDate(deadlineDate)) {
       errs.deadline = "Invalid Deadline date or time.";
     } else if (isPastDateTime(deadlineDate, deadlineTime)) {
-      errs.deadline = "Deadline cannot be in the past. Please select a future date and time.";
-    }
-    if (!isNaN(startDateTime.getTime()) && !isNaN(endDateTime.getTime()) && endDateTime <= startDateTime) {
-      errs.deadline = "Deadline must be after Available From time.";
+      errs.deadline = "Assessment deadline cannot be in the past.";
+    } else if (
+      !isNaN(startDateTime.getTime()) &&
+      !isValidDateTimeRange(availableFromDate, availableFromTime, deadlineDate, deadlineTime)
+    ) {
+      errs.deadline = "End date and time must be after the start date and time.";
     }
 
     if (!isValidPositiveNumber(duration, 1440)) errs.duration = "Duration must be between 1 and 1440 minutes.";

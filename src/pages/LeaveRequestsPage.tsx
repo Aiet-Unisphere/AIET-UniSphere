@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   isNonEmptyString,
+  isPastDate,
   isValidDateRange,
   isValidPhone,
   parseLocalDate,
@@ -92,11 +93,15 @@ export const LeaveRequestsPage: React.FC = () => {
       return;
     }
     if (!parseLocalDate(startDate) || !parseLocalDate(endDate)) {
-      setErrorMsg('Please enter valid start and end dates.');
+      setErrorMsg('Please select valid leave dates.');
+      return;
+    }
+    if (isPastDate(startDate)) {
+      setErrorMsg('Leave start date cannot be in the past. Please select today or a future date.');
       return;
     }
     if (!isValidDateRange(startDate, endDate)) {
-      setErrorMsg('End date cannot be before start date.');
+      setErrorMsg('Leave end date cannot be before the start date.');
       return;
     }
     if (!isNonEmptyString(reason, 3, 2000)) {
@@ -326,7 +331,7 @@ export const LeaveRequestsPage: React.FC = () => {
       {/* Leave Application Modal */}
       {isModalOpen && (
         <div className="modal-backdrop" onClick={() => !submitting && setIsModalOpen(false)}>
-          <div className="modal-container" style={{ maxWidth: '580px' }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-container" style={{ maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <span className="badge badge-active font-mono">LEAVE APPLICATION</span>

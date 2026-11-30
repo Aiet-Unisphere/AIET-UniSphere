@@ -1,4 +1,9 @@
 import { supabase } from '../lib/supabase';
+import {
+  isPastDate,
+  isValidDateRange,
+  parseLocalDate,
+} from '../shared/utils/validation';
 import type { LeaveRequest } from '../data/leaveRequests';
 export type { LeaveRequest };
 import { 
@@ -364,8 +369,15 @@ export const submitLeaveRequest = async (payload: {
   // Validate
   if (!payload.leaveType?.trim()) throw new Error("Leave type is required.");
   if (!payload.reason?.trim()) throw new Error("Reason is required.");
-  if (!payload.startDate || !payload.endDate) throw new Error("Start date and end date are required.");
-  if (new Date(payload.endDate) < new Date(payload.startDate)) throw new Error("End date cannot be before start date.");
+  if (!payload.startDate || !payload.endDate || !parseLocalDate(payload.startDate) || !parseLocalDate(payload.endDate)) {
+    throw new Error("Please select valid leave dates.");
+  }
+  if (isPastDate(payload.startDate)) {
+    throw new Error("Leave start date cannot be in the past. Please select today or a future date.");
+  }
+  if (!isValidDateRange(payload.startDate, payload.endDate)) {
+    throw new Error("Leave end date cannot be before the start date.");
+  }
 
   // Resolve student profile and department
   const { data: studentProfile, error: profErr } = await (supabase as any)
