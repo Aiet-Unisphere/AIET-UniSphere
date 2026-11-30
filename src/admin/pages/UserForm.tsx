@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   getPasswordChecklist,
   isNonEmptyString,
+  INSTITUTIONAL_EMAIL_ERROR,
   isValidInstitutionalEmail,
   isValidPersonName,
   isValidUSN,
@@ -89,7 +90,7 @@ export const UserForm: React.FC = () => {
     if (!email.trim()) {
       errs.email = 'Email address is required.';
     } else if (!isValidInstitutionalEmail(email)) {
-      errs.email = 'Please enter a valid institutional email ending in @org.in.';
+      errs.email = INSTITUTIONAL_EMAIL_ERROR;
     }
 
     if (!departmentId || !departments.some((d) => d.id === departmentId)) {

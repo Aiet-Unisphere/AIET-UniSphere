@@ -137,7 +137,7 @@ serve(async (req) => {
       );
     }
 
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
     const cleanId = usn_or_employee_id.trim();
     const cleanName = fullName.trim();
 
@@ -160,7 +160,7 @@ serve(async (req) => {
     // Strict Institutional Email Policy (@org.in)
     if (cleanEmail.split("@").length !== 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || !cleanEmail.endsWith("@org.in")) {
       return new Response(
-        JSON.stringify({ error: "Please enter a valid institutional email ending in @org.in." }),
+        JSON.stringify({ error: "Please use your official institutional email address ending with @org.in." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

@@ -1,4 +1,9 @@
 import { supabase } from '../lib/supabase';
+import {
+  INSTITUTIONAL_EMAIL_ERROR,
+  isValidInstitutionalEmail,
+  normalizeEmail,
+} from '../shared/utils/validation';
 import type { Profile, UserRole } from '../types/database.types';
 import type { Session, User as SupabaseUser, AuthChangeEvent } from '@supabase/supabase-js';
 
@@ -57,8 +62,13 @@ export const authService = {
    * Public Student Sign Up (Safely defaults to STUDENT role)
    */
   async signUp(data: SignUpData): Promise<{ user: SupabaseUser | null; session: Session | null }> {
+    if (!isValidInstitutionalEmail(data.email)) {
+      throw new Error(INSTITUTIONAL_EMAIL_ERROR);
+    }
+    const normalizedEmail = normalizeEmail(data.email);
+
     const { data: authData, error } = await supabase.auth.signUp({
-      email: data.email,
+      email: normalizedEmail,
       password: data.password,
       options: {
         data: {

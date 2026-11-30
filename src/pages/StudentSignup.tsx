@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  INSTITUTIONAL_EMAIL_ERROR,
   isValidInstitutionalEmail,
   isValidPersonName,
   isValidUSN,
@@ -60,7 +61,7 @@ export const StudentSignup: React.FC = () => {
       tempErrors.email = "Please enter your email address.";
       isValid = false;
     } else if (!isValidInstitutionalEmail(email)) {
-      tempErrors.email = "Please enter a valid institutional email ending in @org.in.";
+      tempErrors.email = INSTITUTIONAL_EMAIL_ERROR;
       isValid = false;
     }
 

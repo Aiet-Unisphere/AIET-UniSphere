@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import {
   isNonEmptyString,
+  INSTITUTIONAL_EMAIL_ERROR,
   isValidInstitutionalEmail,
   isValidPersonName,
   isValidUSN,
@@ -133,7 +134,7 @@ export const createUser = async (data: Omit<User, 'id' | 'createdAt' | 'lastActi
     throw new Error('Please enter a valid USN (6-20 alphanumeric characters).');
   }
   if (!isValidInstitutionalEmail(data.email)) {
-    throw new Error('Please enter a valid institutional email ending in @org.in.');
+    throw new Error(INSTITUTIONAL_EMAIL_ERROR);
   }
   if (!isNonEmptyString(data.departmentId, 1, 100)) {
     throw new Error('A valid department is required.');

@@ -154,17 +154,14 @@ export function isValidPersonName(name: unknown): boolean {
 }
 
 export const INSTITUTIONAL_EMAIL_DOMAIN = '@org.in';
+export const INSTITUTIONAL_EMAIL_ERROR =
+  'Please use your official institutional email address ending with @org.in.';
 
 /**
- * Normalizes an email address by trimming whitespace and lowercasing the domain.
+ * Normalizes an email address by trimming whitespace and converting to lowercase.
  */
 export function normalizeEmail(email: string): string {
-  const trimmed = email.trim();
-  const atIdx = trimmed.indexOf('@');
-  if (atIdx === -1) return trimmed;
-  const local = trimmed.slice(0, atIdx);
-  const domain = trimmed.slice(atIdx).toLowerCase();
-  return `${local}${domain}`;
+  return email.trim().toLowerCase();
 }
 
 /**
