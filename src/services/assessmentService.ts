@@ -1,5 +1,9 @@
 import type { Assessment } from '../data/assessments';
 import { supabase } from '../lib/supabase';
+import {
+  isNonEmptyString,
+  isValidPositiveNumber,
+} from '../shared/utils/validation';
 import { logUserAction } from './auditService';
 import { 
   STORAGE_BUCKETS, 
@@ -640,6 +644,32 @@ export const submitAssessmentAnswers = async (
 };
 
 export const createAssessment = async (payload: CreateAssessmentPayload): Promise<Assessment> => {
+  if (!isNonEmptyString(payload.title, 2, 200)) {
+    throw new Error('Assessment title must be between 2 and 200 characters.');
+  }
+  if (!isNonEmptyString(payload.courseId, 1, 200)) {
+    throw new Error('A valid course is required.');
+  }
+  if (!isValidPositiveNumber(payload.duration, 1440)) {
+    throw new Error('Duration must be between 1 and 1440 minutes.');
+  }
+  const startRaw = payload.availableFrom || payload.date;
+  const endRaw = payload.deadline || payload.dueDate;
+  if (!startRaw || !endRaw) {
+    throw new Error('Please provide valid start and deadline dates.');
+  }
+  const startDt = new Date(startRaw);
+  const endDt = new Date(endRaw);
+  if (isNaN(startDt.getTime()) || isNaN(endDt.getTime())) {
+    throw new Error('Please provide valid start and deadline dates.');
+  }
+  if (endDt.getTime() <= startDt.getTime()) {
+    throw new Error('Deadline must be after the Available From time.');
+  }
+  if (endDt.getTime() <= Date.now()) {
+    throw new Error('Deadline cannot be in the past. Please select a future date and time.');
+  }
+
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error('Authenticated faculty session required.');
   if (!payload.questions.length) throw new Error('Add at least one question before creating an assessment.');

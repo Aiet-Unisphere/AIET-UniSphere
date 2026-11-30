@@ -1,4 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import {
+  isNonEmptyString,
+  isValidDateRange,
+  isValidPhone,
+  parseLocalDate,
+  validateFile,
+} from '../shared/utils/validation';
 import { AppShell } from '../components/AppShell';
 import { Plus, CheckCircle2, Clock, AlertCircle, Loader2, Upload, FileText, Download, X } from 'lucide-react';
 import { 
@@ -74,8 +81,9 @@ export const LeaveRequestsPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     
-    if (!leaveType.trim()) {
+    if (!isNonEmptyString(leaveType, 1, 100)) {
       setErrorMsg('Leave type is required.');
       return;
     }
@@ -83,13 +91,35 @@ export const LeaveRequestsPage: React.FC = () => {
       setErrorMsg('Both start date and end date are required.');
       return;
     }
-    if (!reason.trim()) {
-      setErrorMsg('Reason / purpose cannot be empty.');
+    if (!parseLocalDate(startDate) || !parseLocalDate(endDate)) {
+      setErrorMsg('Please enter valid start and end dates.');
       return;
     }
-    if (new Date(endDate) < new Date(startDate)) {
+    if (!isValidDateRange(startDate, endDate)) {
       setErrorMsg('End date cannot be before start date.');
       return;
+    }
+    if (!isNonEmptyString(reason, 3, 2000)) {
+      setErrorMsg('Reason / purpose must be between 3 and 2000 characters.');
+      return;
+    }
+    if (studentPhone.trim() && !isValidPhone(studentPhone)) {
+      setErrorMsg('Please enter a valid student phone number.');
+      return;
+    }
+    if (parentPhone.trim() && !isValidPhone(parentPhone)) {
+      setErrorMsg('Please enter a valid parent phone number.');
+      return;
+    }
+    if (selectedFile) {
+      const fileErr = validateFile(selectedFile, {
+        maxSizeBytes: 5 * 1024 * 1024,
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+      });
+      if (fileErr) {
+        setErrorMsg(fileErr);
+        return;
+      }
     }
 
     setSubmitting(true);

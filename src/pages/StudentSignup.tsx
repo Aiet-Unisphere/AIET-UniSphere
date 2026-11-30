@@ -1,4 +1,11 @@
 import React, { useState } from 'react';
+import {
+  isValidInstitutionalEmail,
+  isValidPersonName,
+  isValidUSN,
+  normalizeEmail,
+  validatePassword,
+} from '../shared/utils/validation';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../components/AuthLayout';
 import { FormField } from '../components/FormField';
@@ -36,36 +43,30 @@ export const StudentSignup: React.FC = () => {
     const tempErrors: typeof errors = {};
     let isValid = true;
 
-    if (!fullName.trim()) {
-      tempErrors.fullName = "Please enter your full name.";
-      isValid = false;
-    } else if (fullName.trim().length < 3) {
-      tempErrors.fullName = "Full name must be at least 3 characters.";
+    if (!isValidPersonName(fullName)) {
+      tempErrors.fullName = "Please enter a valid name using letters only.";
       isValid = false;
     }
 
     if (!usn.trim()) {
       tempErrors.usn = "Please enter your Student ID / USN.";
       isValid = false;
-    } else if (usn.trim().length < 5) {
-      tempErrors.usn = "Student ID / USN must be at least 5 characters.";
+    } else if (!isValidUSN(usn)) {
+      tempErrors.usn = "USN must be 6-20 alphanumeric characters with no spaces or symbols.";
       isValid = false;
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email.trim()) {
       tempErrors.email = "Please enter your email address.";
       isValid = false;
-    } else if (!emailRegex.test(email)) {
-      tempErrors.email = "Please enter a valid email address.";
+    } else if (!isValidInstitutionalEmail(email)) {
+      tempErrors.email = "Please enter a valid institutional email ending in @org.in.";
       isValid = false;
     }
 
-    if (!password) {
-      tempErrors.password = "Please enter a password.";
-      isValid = false;
-    } else if (password.length < 6) {
-      tempErrors.password = "Password must be at least 6 characters.";
+    const pwError = validatePassword(password, { name: fullName, usn });
+    if (pwError) {
+      tempErrors.password = pwError;
       isValid = false;
     }
 
@@ -83,6 +84,7 @@ export const StudentSignup: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setStatus({ type: null, message: null });
 
     if (!validateForm()) {
@@ -93,7 +95,12 @@ export const StudentSignup: React.FC = () => {
     setIsLoading(true);
 
     try {
-      await signUp({ fullName, usn, email, password });
+      await signUp({
+        fullName: fullName.trim(),
+        usn: usn.trim(),
+        email: normalizeEmail(email),
+        password,
+      });
       setStatus({ 
         type: 'success', 
         message: "Account created successfully! Please check your email to verify your account or sign in." 

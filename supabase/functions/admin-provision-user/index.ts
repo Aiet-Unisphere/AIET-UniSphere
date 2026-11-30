@@ -141,6 +141,60 @@ serve(async (req) => {
     const cleanId = usn_or_employee_id.trim();
     const cleanName = fullName.trim();
 
+    // Strict Name Validation
+    if (cleanName.length < 2 || cleanName.length > 120 || !/^[\p{L}\p{M}]+(?:[ '\-][\p{L}\p{M}]+)*$/u.test(cleanName)) {
+      return new Response(
+        JSON.stringify({ error: "Please enter a valid name using letters only." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Strict USN Validation for Students
+    if (role === "STUDENT" && !/^[A-Za-z0-9]{6,20}$/.test(cleanId)) {
+      return new Response(
+        JSON.stringify({ error: "USN must be 6-20 alphanumeric characters with no spaces or symbols." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Strict Institutional Email Policy (@org.in)
+    if (cleanEmail.split("@").length !== 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || !cleanEmail.endsWith("@org.in")) {
+      return new Response(
+        JSON.stringify({ error: "Please enter a valid institutional email ending in @org.in." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Strict Password Policy (never log or echo password)
+    if (
+      typeof password !== "string" ||
+      password !== password.trim() ||
+      password.length < 12 ||
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !/[^A-Za-z0-9\s]/.test(password)
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Password must be at least 12 characters with uppercase, lowercase, number, and special character, and no leading/trailing spaces." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const lowerPwd = password.toLowerCase();
+    const weakWords = ["password", "welcome", "qwerty", "admin123", "letmein", "passw0rd", "unisphere", "aiet123", "changeme"];
+    const nameParts = cleanName.toLowerCase().split(/[\s'\-]+/).map((p: string) => p.replace(/[^a-z0-9]/g, "")).filter((p: string) => p.length >= 3);
+    const cleanUsnLower = cleanId.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const hasIdentityMatch =
+      nameParts.some((p: string) => lowerPwd.includes(p)) ||
+      (cleanUsnLower.length >= 3 && lowerPwd.includes(cleanUsnLower)) ||
+      (cleanUsnLower.length >= 6 && lowerPwd.includes(cleanUsnLower.slice(-5)));
+    if (weakWords.some((w) => lowerPwd.includes(w)) || hasIdentityMatch) {
+      return new Response(
+        JSON.stringify({ error: "Password must not contain weak patterns, your name, or your USN." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // Duplicate check 1: Email
     const { data: existingEmail } = await supabaseAdmin
       .from("profiles")

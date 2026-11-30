@@ -1,4 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import {
+  getPasswordChecklist,
+  isNonEmptyString,
+  isValidInstitutionalEmail,
+  isValidPersonName,
+  isValidUSN,
+  normalizeEmail,
+  validatePassword,
+} from '../../shared/utils/validation';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { AdminAppShell } from '../components/AdminAppShell';
@@ -66,23 +75,33 @@ export const UserForm: React.FC = () => {
   const validate = (): boolean => {
     const errs: { [key: string]: string } = {};
 
-    if (!name.trim()) errs.name = 'Full Name is required';
-    if (!userId.trim()) {
-      errs.userId = role === 'STUDENT' ? 'USN / Student ID is required' : 'Employee ID is required';
+    if (!isValidPersonName(name)) {
+      errs.name = 'Please enter a valid name using letters only.';
     }
-    if (!email.trim()) errs.email = 'Email address is required';
-    else if (!/\S+@\S+\.\S+/.test(email)) errs.email = 'Invalid email address format';
+    if (!userId.trim()) {
+      errs.userId = role === 'STUDENT' ? 'USN / Student ID is required.' : 'Employee ID is required.';
+    } else if (role === 'STUDENT' && !isValidUSN(userId)) {
+      errs.userId = 'Please enter a valid USN (6-20 alphanumeric characters).';
+    } else if (!isNonEmptyString(userId, 2, 30)) {
+      errs.userId = 'Identifier must be between 2 and 30 characters.';
+    }
 
-    if (!departmentId) {
-      errs.departmentId = 'Department selection is required';
+    if (!email.trim()) {
+      errs.email = 'Email address is required.';
+    } else if (!isValidInstitutionalEmail(email)) {
+      errs.email = 'Please enter a valid institutional email ending in @org.in.';
+    }
+
+    if (!departmentId || !departments.some((d) => d.id === departmentId)) {
+      errs.departmentId = 'Please select a valid department.';
     }
 
     if (!isEditMode) {
-      if (!password) errs.password = 'Password is required';
-      else if (password.length < 6) errs.password = 'Password must be at least 6 characters';
+      const pwError = validatePassword(password, { name, usn: userId });
+      if (pwError) errs.password = pwError;
 
       if (password !== confirmPassword) {
-        errs.confirmPassword = 'Passwords do not match';
+        errs.confirmPassword = 'Password and confirmation do not match.';
       }
     }
 
@@ -92,22 +111,31 @@ export const UserForm: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setServerError(null);
     setSuccessMessage(null);
 
     if (!validate()) return;
 
     const selectedDept = departments.find(d => d.id === departmentId);
-    const deptName = selectedDept ? selectedDept.name : 'Department';
+    if (!selectedDept) {
+      setErrors((prev) => ({ ...prev, departmentId: 'Please select a valid department.' }));
+      return;
+    }
+    const deptName = selectedDept.name;
 
     setSubmitting(true);
     try {
+      const trimmedName = name.trim();
+      const trimmedUserId = userId.trim();
+      const trimmedEmail = normalizeEmail(email);
+
       if (isEditMode && id) {
         await updateUser(id, {
           role,
-          name,
-          userId,
-          email,
+          name: trimmedName,
+          userId: trimmedUserId,
+          email: trimmedEmail,
           departmentId,
           departmentName: deptName,
           designation: (role === 'FACULTY' || role === 'HOD') ? (designation.trim() || undefined) : undefined,
@@ -117,9 +145,9 @@ export const UserForm: React.FC = () => {
       } else {
         await createUser({
           role,
-          name,
-          userId,
-          email,
+          name: trimmedName,
+          userId: trimmedUserId,
+          email: trimmedEmail,
           password,
           departmentId,
           departmentName: deptName,
@@ -339,6 +367,26 @@ export const UserForm: React.FC = () => {
                     </button>
                   </div>
                   {errors.password && <span style={{ color: 'var(--color-error)', fontSize: '0.75rem', marginTop: '0.2rem', display: 'block' }}>{errors.password}</span>}
+                  {(() => {
+                    const checks = getPasswordChecklist(password, { name, usn: userId });
+                    const items = [
+                      { ok: checks.minLength, label: '12+ characters' },
+                      { ok: checks.hasUppercase, label: 'Uppercase letter' },
+                      { ok: checks.hasLowercase, label: 'Lowercase letter' },
+                      { ok: checks.hasDigit, label: 'Number' },
+                      { ok: checks.hasSpecial, label: 'Special character' },
+                      { ok: checks.noIdentitySimilarity, label: 'No name/USN similarity' },
+                    ];
+                    return (
+                      <div style={{ marginTop: '0.4rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.2rem 0.75rem', fontSize: '0.72rem' }}>
+                        {items.map((item) => (
+                          <span key={item.label} style={{ color: item.ok ? 'var(--color-success, #16a34a)' : 'var(--brand-dark-grey)' }}>
+                            {item.ok ? '✓' : '○'} {item.label}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div>

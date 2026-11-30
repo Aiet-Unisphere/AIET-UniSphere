@@ -1,4 +1,12 @@
 import { supabase } from '../lib/supabase';
+import {
+  isNonEmptyString,
+  isValidInstitutionalEmail,
+  isValidPersonName,
+  isValidUSN,
+  normalizeEmail,
+  validatePassword,
+} from '../shared/utils/validation';
 import { addAuditLog } from './auditService';
 import type { User, UserRole, AccountStatus } from '../shared/types/user';
 
@@ -115,14 +123,32 @@ export const getUserById = async (id: string): Promise<User | null> => {
 };
 
 export const createUser = async (data: Omit<User, 'id' | 'createdAt' | 'lastActivity'> & { password?: string }): Promise<User> => {
-  if (!data.password) throw new Error('A password is required to provision this account.');
+  if (!isValidPersonName(data.name)) {
+    throw new Error('Please enter a valid name using letters only.');
+  }
+  if (!isNonEmptyString(data.userId, 2, 30)) {
+    throw new Error('User identifier (USN / Employee ID) is required.');
+  }
+  if (data.role === 'STUDENT' && !isValidUSN(data.userId)) {
+    throw new Error('Please enter a valid USN (6-20 alphanumeric characters).');
+  }
+  if (!isValidInstitutionalEmail(data.email)) {
+    throw new Error('Please enter a valid institutional email ending in @org.in.');
+  }
+  if (!isNonEmptyString(data.departmentId, 1, 100)) {
+    throw new Error('A valid department is required.');
+  }
+  const pwError = validatePassword(data.password, { name: data.name, usn: data.userId });
+  if (pwError) throw new Error(pwError);
+
+  const normalizedEmail = normalizeEmail(data.email);
 
   try {
     const { data: edgeData, error: edgeError } = await supabase.functions.invoke('admin-provision-user', {
       body: {
         fullName: data.name,
         usn_or_employee_id: data.userId,
-        email: data.email,
+        email: normalizedEmail,
         department_id: data.departmentId,
         password: data.password,
         role: data.role

@@ -1,4 +1,8 @@
 import { supabase } from '../lib/supabase';
+import {
+  isNonEmptyString,
+  isValidPositiveNumber,
+} from '../shared/utils/validation';
 import type { Assignment } from '../data/assignments';
 export type { Assignment };
 import { 
@@ -411,6 +415,23 @@ export const submitAssignment = async (
  * Creates an assignment with optional file upload (question paper/specifications) to Supabase Storage.
  */
 export const createAssignment = async (payload: CreateAssignmentPayload): Promise<Assignment> => {
+  if (!isNonEmptyString(payload.title, 2, 200)) {
+    throw new Error('Assignment title must be between 2 and 200 characters.');
+  }
+  if (!isNonEmptyString(payload.courseId, 1, 200)) {
+    throw new Error('A valid course is required.');
+  }
+  if (!isValidPositiveNumber(payload.marks, 1000)) {
+    throw new Error('Maximum marks must be a valid number between 1 and 1000.');
+  }
+  const dueDateObj = new Date(payload.deadline);
+  if (!payload.deadline || isNaN(dueDateObj.getTime())) {
+    throw new Error('Please provide a valid due date and time.');
+  }
+  if (dueDateObj.getTime() <= Date.now()) {
+    throw new Error('Due date cannot be in the past. Please select a future date.');
+  }
+
   const { data: { user } } = await (supabase as any).auth.getUser();
   if (!user) throw new Error("Authenticated session required.");
 

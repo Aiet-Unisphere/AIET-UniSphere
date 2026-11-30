@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import {
+  isNonEmptyString,
+  isValidPositiveNumber,
+} from '../../shared/utils/validation';
 import { X, Plus, Calendar, FileText, Upload, AlertCircle, Paperclip, Trash2, CheckCircle2, Shield } from 'lucide-react';
 import { createAssignment } from '../../services/assignmentService';
 import { useAuth } from '../../app/context/AuthContext';
@@ -88,12 +92,12 @@ export const CreateAssignmentModal: React.FC<CreateAssignmentModalProps> = ({
   const validate = (): boolean => {
     const errs: { [key: string]: string } = {};
 
-    if (!courseInput.trim()) {
+    if (!isNonEmptyString(courseInput, 1, 200)) {
       errs.course = 'Course name / code is required.';
     }
 
-    if (!title.trim()) {
-      errs.title = 'Assignment title is required.';
+    if (!isNonEmptyString(title, 2, 200)) {
+      errs.title = 'Assignment title must be between 2 and 200 characters.';
     }
 
     if (!deadline) {
@@ -102,17 +106,16 @@ export const CreateAssignmentModal: React.FC<CreateAssignmentModalProps> = ({
       const d = new Date(deadline);
       if (isNaN(d.getTime())) {
         errs.deadline = 'Please provide a valid date and time.';
+      } else if (d.getTime() <= Date.now()) {
+        errs.deadline = 'Due date cannot be in the past. Please select a future date.';
       }
     }
 
-    const marksNum = Number(totalMarks);
-    if (!totalMarks || isNaN(marksNum) || marksNum < 1) {
-      errs.totalMarks = 'Total marks must be at least 1.';
-    } else if (marksNum > 1000) {
-      errs.totalMarks = 'Total marks cannot exceed 1000.';
+    if (!isValidPositiveNumber(totalMarks, 1000)) {
+      errs.totalMarks = 'Maximum marks must be a valid number between 1 and 1000.';
     }
 
-    if (!instructions.trim()) {
+    if (!isNonEmptyString(instructions, 3, 5000)) {
       errs.instructions = 'Detailed instructions are required.';
     }
 

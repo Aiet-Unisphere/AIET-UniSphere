@@ -1,4 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import {
+  isPastDateTime,
+  isValidPositiveNumber,
+} from '../../shared/utils/validation';
 import { X, Plus, Trash2, Clock, BookOpen, HelpCircle } from 'lucide-react';
 import { createAssessment, type CreateAssessmentQuestion } from '../../services/assessmentService';
 
@@ -93,13 +97,15 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
     }
     if (isNaN(endDateTime.getTime())) {
       errs.deadline = "Invalid Deadline date or time.";
+    } else if (isPastDateTime(deadlineDate, deadlineTime)) {
+      errs.deadline = "Deadline cannot be in the past. Please select a future date and time.";
     }
     if (!isNaN(startDateTime.getTime()) && !isNaN(endDateTime.getTime()) && endDateTime <= startDateTime) {
       errs.deadline = "Deadline must be after Available From time.";
     }
 
-    if (duration <= 0) errs.duration = "Duration must be greater than 0 minutes.";
-    if (totalMarks <= 0) errs.totalMarks = "Total marks must be greater than 0.";
+    if (!isValidPositiveNumber(duration, 1440)) errs.duration = "Duration must be between 1 and 1440 minutes.";
+    if (!isValidPositiveNumber(totalMarks, 1000)) errs.totalMarks = "Total marks must be between 1 and 1000.";
     
     if (!questions.length) {
       errs.questions = "At least one question is required.";
@@ -122,6 +128,7 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!validate()) return;
 
     setIsSubmitting(true);
