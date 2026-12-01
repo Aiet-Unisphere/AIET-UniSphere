@@ -138,8 +138,8 @@ serve(async (req) => {
     }
 
     const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-    const cleanId = usn_or_employee_id.trim();
-    const cleanName = fullName.trim();
+    const cleanId = typeof usn_or_employee_id === "string" ? usn_or_employee_id.trim().toUpperCase() : "";
+    const cleanName = typeof fullName === "string" ? fullName.trim() : "";
 
     // Strict Name Validation
     if (cleanName.length < 2 || cleanName.length > 120 || !/^[\p{L}\p{M}]+(?:[ '\-][\p{L}\p{M}]+)*$/u.test(cleanName)) {
@@ -157,10 +157,13 @@ serve(async (req) => {
       );
     }
 
-    // Strict Institutional Email Policy (@org.in)
-    if (cleanEmail.split("@").length !== 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || !cleanEmail.endsWith("@org.in")) {
+    // Strict Institutional Email Policy (org.in and subdomains such as aiet.org.in)
+    if (
+      cleanEmail.length > 254 ||
+      !/^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)*org\.in$/.test(cleanEmail)
+    ) {
       return new Response(
-        JSON.stringify({ error: "Please use your official institutional email address ending with @org.in." }),
+        JSON.stringify({ error: "Please use your official institutional email address ending in org.in (e.g., name@aiet.org.in)." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -209,18 +212,36 @@ serve(async (req) => {
       );
     }
 
-    // Duplicate check 2: USN or Employee ID
-    const { data: existingId } = await supabaseAdmin
-      .from("profiles")
-      .select("id")
-      .ilike("usn_or_employee_id", cleanId)
-      .limit(1);
+    const duplicateUsnMessage =
+      role === "STUDENT"
+        ? "This USN is already registered. Please check the USN or contact your institution administrator."
+        : "User with this USN or Employee ID already exists.";
 
-    if (existingId && existingId.length > 0) {
+    // Duplicate check 2: USN or Employee ID (case-insensitive & trimmed)
+    const { data: usnExists, error: rpcErr } = await supabaseAdmin.rpc("is_usn_registered", {
+      p_usn: cleanId,
+    });
+
+    if (!rpcErr && usnExists === true) {
       return new Response(
-        JSON.stringify({ error: "User with this USN or Employee ID already exists." }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ error: duplicateUsnMessage }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    if (rpcErr) {
+      const { data: existingId } = await supabaseAdmin
+        .from("profiles")
+        .select("id")
+        .ilike("usn_or_employee_id", cleanId)
+        .limit(1);
+
+      if (existingId && existingId.length > 0) {
+        return new Response(
+          JSON.stringify({ error: duplicateUsnMessage }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
 
     // 4. Create Auth user via Supabase Admin API with auto-confirmation for provisioned account
@@ -237,6 +258,24 @@ serve(async (req) => {
     });
 
     if (createError) {
+      const errMsg = (createError.message || "").toLowerCase();
+      if (
+        errMsg.includes("23505") ||
+        errMsg.includes("idx_profiles_usn_unique") ||
+        errMsg.includes("duplicate") ||
+        errMsg.includes("unique") ||
+        errMsg.includes("database error saving new user")
+      ) {
+        const { data: confirmedUsn } = await supabaseAdmin.rpc("is_usn_registered", {
+          p_usn: cleanId,
+        });
+        if (confirmedUsn === true || errMsg.includes("idx_profiles_usn_unique")) {
+          return new Response(
+            JSON.stringify({ error: duplicateUsnMessage }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+      }
       return new Response(
         JSON.stringify({ error: createError.message || "Failed to create Auth user." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -267,6 +306,12 @@ serve(async (req) => {
     if (syncError) {
       // Safe cleanup rollback if profile upsert fails
       await supabaseAdmin.auth.admin.deleteUser(newUser.user.id);
+      if (syncError.code === "23505" || (syncError.message && syncError.message.includes("idx_profiles_usn_unique"))) {
+        return new Response(
+          JSON.stringify({ error: duplicateUsnMessage }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
       return new Response(
         JSON.stringify({ error: `Profile creation failed: ${syncError.message}. Auth user rolled back.` }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

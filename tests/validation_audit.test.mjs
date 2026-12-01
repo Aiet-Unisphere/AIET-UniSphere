@@ -107,7 +107,7 @@ test('Account & General Input Validation', async (t) => {
   await t.test('isValidInstitutionalEmail enforces @org.in and rejects personal domains', () => {
     assert.equal(isValidInstitutionalEmail('rakesh@org.in'), true);
     assert.equal(isValidInstitutionalEmail('  rakesh@ORG.IN  '), true);
-    assert.equal(normalizeEmail('  Rakesh@ORG.IN  '), 'Rakesh@org.in');
+    assert.equal(normalizeEmail('  Rakesh@ORG.IN  '), 'rakesh@org.in');
     assert.equal(isValidInstitutionalEmail('rakesh@gmail.com'), false);
     assert.equal(isValidInstitutionalEmail('rakesh@yahoo.com'), false);
     assert.equal(isValidInstitutionalEmail('rakesh@outlook.com'), false);

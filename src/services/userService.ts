@@ -6,6 +6,8 @@ import {
   isValidPersonName,
   isValidUSN,
   normalizeEmail,
+  normalizeUSN,
+  USN_DUPLICATE_ERROR,
   validatePassword,
 } from '../shared/utils/validation';
 import { addAuditLog } from './auditService';
@@ -25,7 +27,7 @@ const mapProfileToUser = (profile: any): User => {
 
   return {
     id: profile.id,
-    userId: profile.usn_or_employee_id || profile.id.substring(0, 8),
+    userId: profile.usn_or_employee_id ? profile.usn_or_employee_id.trim().toUpperCase() : profile.id.substring(0, 8),
     name: profile.full_name || profile.email.split('@')[0],
     email: profile.email,
     ...(profile.phone ? { phone: profile.phone } : {}),
@@ -143,12 +145,24 @@ export const createUser = async (data: Omit<User, 'id' | 'createdAt' | 'lastActi
   if (pwError) throw new Error(pwError);
 
   const normalizedEmail = normalizeEmail(data.email);
+  const normalizedUserId = normalizeUSN(data.userId);
+
+  const { data: usnExists, error: usnCheckError } = await (supabase as any).rpc('is_usn_registered', {
+    p_usn: normalizedUserId,
+  });
+  if (!usnCheckError && usnExists === true) {
+    throw new Error(
+      data.role === 'STUDENT'
+        ? USN_DUPLICATE_ERROR
+        : 'User with this USN or Employee ID already exists.'
+    );
+  }
 
   try {
     const { data: edgeData, error: edgeError } = await supabase.functions.invoke('admin-provision-user', {
       body: {
         fullName: data.name,
-        usn_or_employee_id: data.userId,
+        usn_or_employee_id: normalizedUserId,
         email: normalizedEmail,
         department_id: data.departmentId,
         password: data.password,
@@ -221,6 +235,15 @@ export const updateUser = async (id: string, updates: Partial<User>): Promise<Us
   };
 
   if (updates.name !== undefined) payload.full_name = updates.name;
+  if (updates.userId !== undefined) {
+    if (!isNonEmptyString(updates.userId, 2, 30)) {
+      throw new Error('User identifier (USN / Employee ID) is required.');
+    }
+    if (updates.role === 'STUDENT' && !isValidUSN(updates.userId)) {
+      throw new Error('Please enter a valid USN (6-20 alphanumeric characters).');
+    }
+    payload.usn_or_employee_id = normalizeUSN(updates.userId);
+  }
   if (updates.departmentId !== undefined) payload.department_id = updates.departmentId || null;
   if (updates.status !== undefined && dbStatusMap[updates.status]) {
     payload.account_status = dbStatusMap[updates.status];
@@ -240,6 +263,9 @@ export const updateUser = async (id: string, updates: Partial<User>): Promise<Us
 
     if (error) {
       console.error('Error updating profile in Supabase:', error);
+      if (error.code === '23505' || (error.message && error.message.includes('idx_profiles_usn_unique'))) {
+        throw new Error(USN_DUPLICATE_ERROR);
+      }
       throw new Error(error.message);
     }
   } catch (err: any) {

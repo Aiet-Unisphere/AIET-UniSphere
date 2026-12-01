@@ -5,6 +5,8 @@ import {
   isValidPersonName,
   isValidUSN,
   normalizeEmail,
+  normalizeUSN,
+  USN_DUPLICATE_ERROR,
   validatePassword,
 } from '../shared/utils/validation';
 import { Link, useNavigate } from 'react-router-dom';
@@ -96,9 +98,11 @@ export const StudentSignup: React.FC = () => {
     setIsLoading(true);
 
     try {
+      const normalizedUsn = normalizeUSN(usn);
+      setUsn(normalizedUsn);
       await signUp({
         fullName: fullName.trim(),
-        usn: usn.trim(),
+        usn: normalizedUsn,
         email: normalizeEmail(email),
         password,
       });
@@ -112,6 +116,9 @@ export const StudentSignup: React.FC = () => {
       }, 1500);
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Signup failed. Please try again.';
+      if (errorMessage === USN_DUPLICATE_ERROR) {
+        setErrors((prev) => ({ ...prev, usn: errorMessage }));
+      }
       setStatus({ type: 'error', message: errorMessage });
     } finally {
       setIsLoading(false);

@@ -153,9 +153,11 @@ export function isValidPersonName(name: unknown): boolean {
   return /^[\p{L}\p{M}]+(?:[ '\-][\p{L}\p{M}]+)*$/u.test(trimmed);
 }
 
-export const INSTITUTIONAL_EMAIL_DOMAIN = '@org.in';
+export const INSTITUTIONAL_EMAIL_DOMAIN = 'org.in';
 export const INSTITUTIONAL_EMAIL_ERROR =
-  'Please use your official institutional email address ending with @org.in.';
+  'Please use your official institutional email address ending in org.in (e.g., name@aiet.org.in).';
+export const INSTITUTIONAL_EMAIL_REGEX =
+  /^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)*org\.in$/;
 
 /**
  * Normalizes an email address by trimming whitespace and converting to lowercase.
@@ -177,12 +179,13 @@ export function isValidEmail(email: unknown): boolean {
 }
 
 /**
- * Validates institutional email (@org.in) after syntax check and normalization.
+ * Validates institutional email ending in org.in (including subdomains like aiet.org.in)
+ * after syntax check and normalization.
  */
 export function isValidInstitutionalEmail(email: unknown): boolean {
   if (!isValidEmail(email)) return false;
   const normalized = normalizeEmail(email as string);
-  return normalized.endsWith(INSTITUTIONAL_EMAIL_DOMAIN);
+  return INSTITUTIONAL_EMAIL_REGEX.test(normalized);
 }
 
 /**
@@ -195,12 +198,22 @@ export function isValidPhone(phone: unknown): boolean {
   return /^\+?[0-9]{7,15}$/.test(cleaned);
 }
 
+export const USN_DUPLICATE_ERROR =
+  'This USN is already registered. Please check the USN or contact your institution administrator.';
+
+/**
+ * Normalizes a student USN (or identifier) by trimming whitespace and converting to uppercase.
+ */
+export function normalizeUSN(usn: string): string {
+  return usn.trim().toUpperCase();
+}
+
 /**
  * Validates student USN (alphanumeric, 6-20 chars, e.g., 4AI22CS001).
  */
 export function isValidUSN(usn: unknown): boolean {
   if (typeof usn !== 'string') return false;
-  const trimmed = usn.trim().toUpperCase();
+  const trimmed = normalizeUSN(usn);
   return /^[A-Z0-9]{6,20}$/.test(trimmed);
 }
 

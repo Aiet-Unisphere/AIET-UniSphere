@@ -68,7 +68,7 @@ export const getStudentProfile = async (): Promise<StudentProfile | null> => {
 
     return {
       name: profile.full_name || profile.email.split('@')[0],
-      usn: profile.usn_or_employee_id || 'N/A',
+      usn: profile.usn_or_employee_id ? profile.usn_or_employee_id.trim().toUpperCase() : 'N/A',
       department: profile.department?.name || (profile.department_id ? 'Loading...' : 'Department not assigned'),
       semester: studentProf?.semester != null ? Number(studentProf.semester) : null,
       academicYear: studentProf?.academic_year || null,
@@ -581,7 +581,7 @@ export const getDepartmentServiceRequests = async (): Promise<HODServiceRequestI
       ...base,
       studentId: row.student_id,
       studentName: sp?.full_name || 'Student',
-      studentUsn: sp?.usn_or_employee_id || '—',
+      studentUsn: sp?.usn_or_employee_id ? sp.usn_or_employee_id.trim().toUpperCase() : '—',
       departmentId: row.department_id,
       adminNotes: row.admin_notes || undefined,
       withdrawnAt: row.withdrawn_at || undefined,

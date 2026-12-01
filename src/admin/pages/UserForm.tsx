@@ -7,6 +7,8 @@ import {
   isValidPersonName,
   isValidUSN,
   normalizeEmail,
+  normalizeUSN,
+  USN_DUPLICATE_ERROR,
   validatePassword,
 } from '../../shared/utils/validation';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -128,8 +130,9 @@ export const UserForm: React.FC = () => {
     setSubmitting(true);
     try {
       const trimmedName = name.trim();
-      const trimmedUserId = userId.trim();
+      const trimmedUserId = normalizeUSN(userId);
       const trimmedEmail = normalizeEmail(email);
+      setUserId(trimmedUserId);
 
       if (isEditMode && id) {
         await updateUser(id, {
@@ -163,6 +166,9 @@ export const UserForm: React.FC = () => {
       }, 1200);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to provision user account.';
+      if (msg === USN_DUPLICATE_ERROR) {
+        setErrors((prev) => ({ ...prev, userId: msg }));
+      }
       setServerError(msg);
     } finally {
       setSubmitting(false);

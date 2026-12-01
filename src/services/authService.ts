@@ -2,7 +2,10 @@ import { supabase } from '../lib/supabase';
 import {
   INSTITUTIONAL_EMAIL_ERROR,
   isValidInstitutionalEmail,
+  isValidUSN,
   normalizeEmail,
+  normalizeUSN,
+  USN_DUPLICATE_ERROR,
 } from '../shared/utils/validation';
 import type { Profile, UserRole } from '../types/database.types';
 import type { Session, User as SupabaseUser, AuthChangeEvent } from '@supabase/supabase-js';
@@ -58,6 +61,16 @@ export const authService = {
     return { session, profile };
   },
 
+  async isUSNRegistered(usn: string): Promise<boolean> {
+    const normalizedUsn = normalizeUSN(usn);
+    if (!normalizedUsn) return false;
+    const { data, error } = await (supabase as any).rpc('is_usn_registered', {
+      p_usn: normalizedUsn,
+    });
+    if (error) return false;
+    return data === true;
+  },
+
   /**
    * Public Student Sign Up (Safely defaults to STUDENT role)
    */
@@ -65,21 +78,44 @@ export const authService = {
     if (!isValidInstitutionalEmail(data.email)) {
       throw new Error(INSTITUTIONAL_EMAIL_ERROR);
     }
+    if (!isValidUSN(data.usn)) {
+      throw new Error('USN must be 6-20 alphanumeric characters with no spaces or symbols.');
+    }
     const normalizedEmail = normalizeEmail(data.email);
+    const normalizedUsn = normalizeUSN(data.usn);
+
+    // Pre-registration check for normalized USN before creating auth user
+    const alreadyRegistered = await this.isUSNRegistered(normalizedUsn);
+    if (alreadyRegistered) {
+      throw new Error(USN_DUPLICATE_ERROR);
+    }
 
     const { data: authData, error } = await supabase.auth.signUp({
       email: normalizedEmail,
       password: data.password,
       options: {
         data: {
-          full_name: data.fullName,
-          usn_or_employee_id: data.usn,
+          full_name: data.fullName.trim(),
+          usn_or_employee_id: normalizedUsn,
           role: 'STUDENT', // Public signup strictly restricted to STUDENT
         },
       },
     });
 
     if (error) {
+      const msg = (error.message || '').toLowerCase();
+      if (
+        msg.includes('23505') ||
+        msg.includes('idx_profiles_usn_unique') ||
+        msg.includes('duplicate') ||
+        msg.includes('unique') ||
+        msg.includes('database error saving new user')
+      ) {
+        const confirmedDuplicate = await this.isUSNRegistered(normalizedUsn);
+        if (confirmedDuplicate || msg.includes('idx_profiles_usn_unique')) {
+          throw new Error(USN_DUPLICATE_ERROR);
+        }
+      }
       throw new Error(error.message || 'Sign up failed.');
     }
 
