@@ -226,7 +226,7 @@ export const UserList: React.FC = () => {
                     <td style={{ padding: '0.85rem 1rem' }}>
                       <div style={{ fontWeight: 700, color: 'var(--brand-black)' }}>{u.name}</div>
                       <div style={{ fontSize: '0.775rem', color: 'var(--brand-dark-grey)', marginTop: '0.1rem' }}>
-                        ID: <span className="font-mono text-blue font-bold">{u.userId}</span> · {u.email}
+                        ID: <span className="font-mono text-blue font-bold">{u.userId || 'Not assigned'}</span> · {u.email}
                       </div>
                     </td>
 

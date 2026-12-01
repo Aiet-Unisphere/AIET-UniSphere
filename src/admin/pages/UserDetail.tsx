@@ -124,7 +124,7 @@ export const UserDetail: React.FC = () => {
               {user.name}
             </h1>
             <p style={{ fontSize: '0.9rem', color: 'var(--brand-dark-grey)', marginTop: '0.1rem' }}>
-              USN / Employee ID: <strong className="font-mono text-blue">{user.userId}</strong>
+              USN / Employee ID: <strong className="font-mono text-blue">{user.userId || 'Not assigned'}</strong>
             </p>
           </div>
         </div>

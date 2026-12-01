@@ -326,8 +326,23 @@ export interface DBStudentNote {
   student_id: string;
   title: string;
   content: string;
+  yjs_state?: string | null;
+  version?: number;
+  last_edited_by?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface DBStudentNoteShare {
+  id: string;
+  note_id: string;
+  owner_id: string;
+  shared_with_id: string;
+  permission: 'VIEW' | 'EDIT';
+  status: 'ACTIVE' | 'REVOKED';
+  created_at: string;
+  updated_at: string;
+  revoked_at?: string | null;
 }
 
 export interface Database {
@@ -502,6 +517,15 @@ export interface Database {
         };
         Update: Partial<Omit<DBStudentNote, 'id'>>;
       };
+      student_note_shares: {
+        Row: DBStudentNoteShare;
+        Insert: Omit<DBStudentNoteShare, 'id' | 'created_at' | 'updated_at'> & {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Omit<DBStudentNoteShare, 'id' | 'note_id' | 'owner_id' | 'shared_with_id' | 'created_at'>>;
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -541,6 +565,16 @@ export interface Database {
           p_instructions?: string;
         };
         Returns: { success: boolean; assignment: DBExternalCourseAssignment; enrolled_count: number };
+      };
+      save_collaborative_note: {
+        Args: {
+          p_note_id: string;
+          p_title: string;
+          p_content: string;
+          p_yjs_state: string;
+          p_expected_version?: number | null;
+        };
+        Returns: { conflict: boolean; note: DBStudentNote };
       };
     };
     Enums: Record<string, never>;

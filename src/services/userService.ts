@@ -10,36 +10,15 @@ import {
   USN_DUPLICATE_ERROR,
   validatePassword,
 } from '../shared/utils/validation';
+import {
+  mapProfileRecordToUser,
+  UI_TO_DB_ACCOUNT_STATUS,
+  validateIdentifierForUserMutation,
+} from '../shared/utils/userAccountHelpers';
 import { addAuditLog } from './auditService';
 import type { User, UserRole, AccountStatus } from '../shared/types/user';
 
-const mapProfileToUser = (profile: any): User => {
-  const statusMap: Record<string, AccountStatus> = {
-    'ACTIVE': 'Active',
-    'INACTIVE': 'Inactive',
-    'LOCKED': 'Locked',
-    'PENDING': 'Pending'
-  };
-
-  const deptName = profile.role === 'ADMIN'
-    ? 'Central Administration'
-    : (profile.department?.name || (profile.department_id ? 'Loading Department...' : 'Department not assigned'));
-
-  return {
-    id: profile.id,
-    userId: profile.usn_or_employee_id ? profile.usn_or_employee_id.trim().toUpperCase() : profile.id.substring(0, 8),
-    name: profile.full_name || profile.email.split('@')[0],
-    email: profile.email,
-    ...(profile.phone ? { phone: profile.phone } : {}),
-    role: profile.role,
-    departmentId: profile.department_id || profile.department?.id || '',
-    departmentName: deptName,
-    designation: profile.designation || undefined,
-    status: statusMap[profile.account_status] || 'Pending',
-    lastActivity: 'Not available',
-    createdAt: profile.created_at ? profile.created_at.split('T')[0] : new Date().toISOString().split('T')[0]
-  };
-};
+const mapProfileToUser = (profile: any): User => mapProfileRecordToUser(profile);
 
 export const getUsers = async (
   filterRole?: string,
@@ -223,30 +202,47 @@ export const createUser = async (data: Omit<User, 'id' | 'createdAt' | 'lastActi
 };
 
 export const updateUser = async (id: string, updates: Partial<User>): Promise<User | null> => {
-  const dbStatusMap: Record<string, string> = {
-    'Active': 'ACTIVE',
-    'Inactive': 'INACTIVE',
-    'Locked': 'LOCKED',
-    'Pending': 'PENDING'
-  };
-
   const payload: any = {
     updated_at: new Date().toISOString()
   };
 
+  let effectiveRole: UserRole = updates.role || 'STUDENT';
+  let effectiveStatus: AccountStatus = updates.status || 'Inactive';
+
+  if (updates.userId !== undefined && (updates.role === undefined || updates.status === undefined)) {
+    const { data: currentProfile } = await (supabase as any)
+      .from('profiles')
+      .select('role, account_status')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (currentProfile) {
+      if (updates.role === undefined && currentProfile.role) {
+        effectiveRole = currentProfile.role as UserRole;
+      }
+      if (updates.status === undefined && currentProfile.account_status) {
+        const mapped = mapProfileRecordToUser({ ...currentProfile, id }).status;
+        effectiveStatus = mapped;
+      }
+    }
+  }
+
   if (updates.name !== undefined) payload.full_name = updates.name;
   if (updates.userId !== undefined) {
-    if (!isNonEmptyString(updates.userId, 2, 30)) {
-      throw new Error('User identifier (USN / Employee ID) is required.');
+    const idCheck = validateIdentifierForUserMutation({
+      isEditMode: true,
+      role: effectiveRole,
+      userId: updates.userId,
+      accountStatus: effectiveStatus,
+    });
+    if (!idCheck.valid) {
+      throw new Error(idCheck.error || 'User identifier (USN / Employee ID) is invalid.');
     }
-    if (updates.role === 'STUDENT' && !isValidUSN(updates.userId)) {
-      throw new Error('Please enter a valid USN (6-20 alphanumeric characters).');
-    }
-    payload.usn_or_employee_id = normalizeUSN(updates.userId);
+    payload.usn_or_employee_id = idCheck.normalizedIdentifier;
   }
   if (updates.departmentId !== undefined) payload.department_id = updates.departmentId || null;
-  if (updates.status !== undefined && dbStatusMap[updates.status]) {
-    payload.account_status = dbStatusMap[updates.status];
+  if (updates.status !== undefined && UI_TO_DB_ACCOUNT_STATUS[updates.status]) {
+    payload.account_status = UI_TO_DB_ACCOUNT_STATUS[updates.status];
   }
   if (updates.role !== undefined && updates.role !== 'ADMIN') {
     payload.role = updates.role;

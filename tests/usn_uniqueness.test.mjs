@@ -107,16 +107,19 @@ function createPostgresTestHarness() {
   }
 
   function findDuplicateUsnGroups() {
-    return db.public.many(`
-      SELECT
-        UPPER(BTRIM(usn_or_employee_id)) AS normalized_usn,
-        COUNT(*) AS dup_count
+    const rows = db.public.many(`
+      SELECT UPPER(BTRIM(usn_or_employee_id)) AS normalized_usn, id
       FROM profiles
       WHERE usn_or_employee_id IS NOT NULL
         AND BTRIM(usn_or_employee_id) <> ''
-      GROUP BY UPPER(BTRIM(usn_or_employee_id))
-      HAVING COUNT(*) > 1
     `);
+    const counts = new Map();
+    for (const row of rows) {
+      counts.set(row.normalized_usn, (counts.get(row.normalized_usn) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([normalized_usn, dup_count]) => ({ normalized_usn, dup_count }));
   }
 
   return { db, insertProfile, isUsnRegistered, findDuplicateUsnGroups };

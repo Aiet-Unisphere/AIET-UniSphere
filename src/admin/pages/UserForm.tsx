@@ -1,22 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import {
   getPasswordChecklist,
-  isNonEmptyString,
   INSTITUTIONAL_EMAIL_ERROR,
   isValidInstitutionalEmail,
   isValidPersonName,
-  isValidUSN,
   normalizeEmail,
   normalizeUSN,
   USN_DUPLICATE_ERROR,
   validatePassword,
 } from '../../shared/utils/validation';
+import { validateIdentifierForUserMutation } from '../../shared/utils/userAccountHelpers';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { AdminAppShell } from '../components/AdminAppShell';
 import { createUser, updateUser, getUserById } from '../../services/userService';
 import { getActiveDepartments } from '../../services/departmentService';
-import type { UserRole } from '../../shared/types/user';
+import type { AccountStatus, UserRole } from '../../shared/types/user';
 import type { Department } from '../../types/database.types';
 
 export const UserForm: React.FC = () => {
@@ -31,6 +30,7 @@ export const UserForm: React.FC = () => {
   const [email, setEmail] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [designation, setDesignation] = useState('');
+  const [existingStatus, setExistingStatus] = useState<AccountStatus>('Active');
 
   // Dynamic Departments State
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -64,10 +64,11 @@ export const UserForm: React.FC = () => {
         if (u) {
           setRole(u.role === 'ADMIN' ? 'STUDENT' : u.role);
           setName(u.name);
-          setUserId(u.userId);
+          setUserId(u.userId || '');
           setEmail(u.email);
           setDepartmentId(u.departmentId || '');
           setDesignation(u.designation || '');
+          setExistingStatus(u.status);
         }
         setLoading(false);
       };
@@ -81,12 +82,14 @@ export const UserForm: React.FC = () => {
     if (!isValidPersonName(name)) {
       errs.name = 'Please enter a valid name using letters only.';
     }
-    if (!userId.trim()) {
-      errs.userId = role === 'STUDENT' ? 'USN / Student ID is required.' : 'Employee ID is required.';
-    } else if (role === 'STUDENT' && !isValidUSN(userId)) {
-      errs.userId = 'Please enter a valid USN (6-20 alphanumeric characters).';
-    } else if (!isNonEmptyString(userId, 2, 30)) {
-      errs.userId = 'Identifier must be between 2 and 30 characters.';
+    const idCheck = validateIdentifierForUserMutation({
+      isEditMode,
+      role,
+      userId,
+      accountStatus: isEditMode ? existingStatus : 'Active',
+    });
+    if (!idCheck.valid && idCheck.error) {
+      errs.userId = idCheck.error;
     }
 
     if (!email.trim()) {
@@ -130,7 +133,7 @@ export const UserForm: React.FC = () => {
     setSubmitting(true);
     try {
       const trimmedName = name.trim();
-      const trimmedUserId = normalizeUSN(userId);
+      const trimmedUserId = userId.trim() ? normalizeUSN(userId) : '';
       const trimmedEmail = normalizeEmail(email);
       setUserId(trimmedUserId);
 
@@ -143,7 +146,7 @@ export const UserForm: React.FC = () => {
           departmentId,
           departmentName: deptName,
           designation: (role === 'FACULTY' || role === 'HOD') ? (designation.trim() || undefined) : undefined,
-          status: 'Active'
+          status: existingStatus
         });
         setSuccessMessage('User profile updated successfully.');
       } else {
@@ -268,7 +271,9 @@ export const UserForm: React.FC = () => {
             {/* USN / Employee ID */}
             <div>
               <label className="form-label font-sans" style={{ fontWeight: 600 }}>
-                {role === 'STUDENT' ? 'USN / Student ID *' : 'Employee ID *'}
+                {isEditMode && existingStatus !== 'Active'
+                  ? (role === 'STUDENT' ? 'USN / Student ID (Optional for non-active account)' : 'Employee ID (Optional for non-active account)')
+                  : (role === 'STUDENT' ? 'USN / Student ID *' : 'Employee ID *')}
               </label>
               <input 
                 type="text"
@@ -278,6 +283,11 @@ export const UserForm: React.FC = () => {
                 onChange={(e) => setUserId(e.target.value)}
               />
               {errors.userId && <span style={{ color: 'var(--color-error)', fontSize: '0.75rem', marginTop: '0.2rem', display: 'block' }}>{errors.userId}</span>}
+              {isEditMode && (
+                <span style={{ fontSize: '0.75rem', color: 'var(--brand-dark-grey)', marginTop: '0.25rem', display: 'block' }}>
+                  Account status: <strong>{existingStatus}</strong> (preserved when saving changes).
+                </span>
+              )}
             </div>
 
             {/* Email Address */}
